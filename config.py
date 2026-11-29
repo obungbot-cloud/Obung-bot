@@ -9,7 +9,7 @@ DISCORD_TOKEN = (
 )
 
 # The Discord application's Application ID. Optional if not supplied by environment.
-APPLICATION_ID = int(os.getenv("APPLICATION_ID", "1574423615556944003"))
+APPLICATION_ID = int(os.getenv("APPLICATION_ID", "1576587426967847033"))
 
 # Optional: set GUILD_ID for faster slash-command updates in one test server.
 GUILD_ID = int(os.getenv("GUILD_ID", "0")) or None
