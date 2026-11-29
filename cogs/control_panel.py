@@ -152,7 +152,8 @@ class SettingsPanelView(discord.ui.View):
         )
         await interaction.response.edit_message(embed=make_embed(interaction.guild, "commands"), view=self)
 
-    @discord.ui.channel_select(
+    @discord.ui.select(
+        cls=discord.ui.ChannelSelect,
         placeholder="参加メッセージの投稿先を選択",
         channel_types=[discord.ChannelType.text],
         min_values=1,
@@ -165,7 +166,8 @@ class SettingsPanelView(discord.ui.View):
         self.category = "channels"
         await interaction.response.edit_message(embed=make_embed(interaction.guild, "channels"), view=self)
 
-    @discord.ui.channel_select(
+    @discord.ui.select(
+        cls=discord.ui.ChannelSelect,
         placeholder="ログの投稿先を選択",
         channel_types=[discord.ChannelType.text],
         min_values=1,
