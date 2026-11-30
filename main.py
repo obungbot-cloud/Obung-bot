@@ -1,7 +1,9 @@
 
 import logging
+
 import discord
 from discord.ext import commands
+
 import config
 
 
@@ -28,20 +30,21 @@ class ObungBot(commands.Bot):
 
     async def setup_hook(self):
 
-        # =========================
-        # Cog読み込み
-        # =========================
+        # 読み込むCog一覧
+        extensions = [
+            "cogs.control_panel",
+            "cogs.moderation",
+            "cogs.admin_panel",
+        ]
 
-extensions = [
-    "cogs.control_panel",
-    "cogs.moderation",
-    "cogs.admin_panel",
-]
-
+        # Cogを読み込む
         for extension in extensions:
             try:
                 await self.load_extension(extension)
-                logging.info("Loaded extension: %s", extension)
+                logging.info(
+                    "Loaded extension: %s",
+                    extension
+                )
 
             except Exception:
                 logging.exception(
@@ -50,10 +53,7 @@ extensions = [
                 )
                 raise
 
-        # =========================
         # スラッシュコマンド同期
-        # =========================
-
         if config.SYNC_COMMANDS:
 
             if config.GUILD_ID:
@@ -61,9 +61,13 @@ extensions = [
                     id=config.GUILD_ID
                 )
 
-                self.tree.copy_global_to(guild=guild)
+                self.tree.copy_global_to(
+                    guild=guild
+                )
 
-                await self.tree.sync(guild=guild)
+                await self.tree.sync(
+                    guild=guild
+                )
 
                 logging.info(
                     "Synced commands to test guild %s",
@@ -87,10 +91,6 @@ extensions = [
 
         logging.info("ObungBot is ready.")
 
-
-# =========================
-# Bot起動
-# =========================
 
 def main():
 
