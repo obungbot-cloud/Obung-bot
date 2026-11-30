@@ -32,10 +32,11 @@ class ObungBot(commands.Bot):
         # Cog読み込み
         # =========================
 
-        extensions = [
-            "cogs.control_panel",
-            "cogs.moderation",
-        ]
+extensions = [
+    "cogs.control_panel",
+    "cogs.moderation",
+    "cogs.admin_panel",
+]
 
         for extension in extensions:
             try:
