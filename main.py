@@ -7,12 +7,19 @@ from discord.ext import commands
 import config
 
 
+# =====================================
 # ログ設定
+# =====================================
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s: %(message)s"
 )
 
+
+# =====================================
+# ObungBot 本体
+# =====================================
 
 class ObungBot(commands.Bot):
 
@@ -28,6 +35,10 @@ class ObungBot(commands.Bot):
             application_id=config.APPLICATION_ID or None,
         )
 
+    # =================================
+    # 起動時の処理
+    # =================================
+
     async def setup_hook(self):
 
         # 読み込むCog一覧
@@ -35,12 +46,14 @@ class ObungBot(commands.Bot):
             "cogs.control_panel",
             "cogs.moderation",
             "cogs.admin_panel",
+            "cogs.verification",
         ]
 
         # Cogを読み込む
         for extension in extensions:
             try:
                 await self.load_extension(extension)
+
                 logging.info(
                     "Loaded extension: %s",
                     extension
@@ -81,7 +94,11 @@ class ObungBot(commands.Bot):
                     "Synced global slash commands"
                 )
 
-    async def on_ready(self):
+    # =================================
+    # Bot起動完了
+    # =================================
+
+    async def on_ready():
 
         logging.info(
             "Logged in as %s (ID: %s)",
@@ -91,6 +108,10 @@ class ObungBot(commands.Bot):
 
         logging.info("ObungBot is ready.")
 
+
+# =====================================
+# 起動処理
+# =====================================
 
 def main():
 
