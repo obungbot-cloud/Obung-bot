@@ -1,7 +1,9 @@
 
+from __future__ import annotations
+
 import logging
 import random
-
+import re
 from datetime import datetime, timedelta, timezone
 
 import discord
@@ -11,12 +13,10 @@ from discord.ext import commands
 import config
 import database
 
-
-# =====================================
-# Roulette Settings
-# =====================================
+logger = logging.getLogger("ObungBot.Roulette")
 
 ROULETTE_COST = 500
+CLAIM_DAYS = 3
 
 PRIZES = [
     ("レジェンドキーバンドル", 1.0),
@@ -28,7 +28,20 @@ PRIZES = [
 ]
 
 
-def draw_prize():
+def now_utc() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def to_timestamp(value: str) -> datetime:
+    result = datetime.fromisoformat(value)
+
+    if result.tzinfo is None:
+        result = result.replace(tzinfo=timezone.utc)
+
+    return result
+
+
+def choose_prize() -> str:
     names = [item[0] for item in PRIZES]
     weights = [item[1] for item in PRIZES]
 
@@ -39,30 +52,63 @@ def draw_prize():
     )[0]
 
 
-def utc_now():
-    return datetime.now(timezone.utc)
+def valid_roblox_id(value: str) -> bool:
+    return bool(
+        re.fullmatch(r"[0-9]{1,20}", value)
+    )
 
 
-def format_date(value):
-    return value.strftime("%Y/%m/%d %H:%M UTC")
+async def send_admin_log(
+    guild: discord.Guild,
+    embed: discord.Embed
+):
+    channel_id = getattr(
+        config,
+        "ROULETTE_LOG_CHANNEL_ID",
+        None
+    )
 
+    if not channel_id:
+        logger.warning("ROULETTE_LOG_CHANNEL_ID is not set.")
+        return
 
-# =====================================
-# Roblox ID Claim Modal
-# =====================================
+    channel = guild.get_channel(int(channel_id))
+
+    if channel is None:
+        try:
+            channel = await guild.fetch_channel(int(channel_id))
+        except discord.HTTPException:
+            logger.exception("Roulette log channel not found.")
+            return
+
+    if isinstance(channel, discord.TextChannel):
+        try:
+            await channel.send(embed=embed)
+        except discord.HTTPException:
+            logger.exception("Failed to send roulette log.")
+
 
 class RobloxClaimModal(discord.ui.Modal):
 
-    def __init__(self, history_id, prize, expires_at):
-        super().__init__(title="当選景品の申請")
+    def __init__(
+        self,
+        guild_id: int,
+        user_id: int,
+        history_id: int,
+        prize: str
+    ):
+        super().__init__(
+            title="Roblox User ID 申請"
+        )
 
+        self.guild_id = guild_id
+        self.user_id = user_id
         self.history_id = history_id
         self.prize = prize
-        self.expires_at = expires_at
 
         self.roblox_id = discord.ui.TextInput(
             label="Roblox User ID",
-            placeholder="RobloxのユーザーIDを入力",
+            placeholder="数字のRoblox User IDを入力",
             min_length=1,
             max_length=20,
             required=True
@@ -70,128 +116,89 @@ class RobloxClaimModal(discord.ui.Modal):
 
         self.add_item(self.roblox_id)
 
-    async def on_submit(self, interaction: discord.Interaction):
+    async def on_submit(
+        self,
+        interaction: discord.Interaction
+    ):
 
-        roblox_id = self.roblox_id.value.strip()
+        value = str(self.roblox_id.value).strip()
 
-        if not roblox_id.isdigit():
+        if not valid_roblox_id(value):
             await interaction.response.send_message(
-                "Roblox User IDは数字のみで入力してください。",
+                "Roblox User IDは1〜20桁の数字で入力してください。",
                 ephemeral=True
             )
             return
 
-        now = utc_now()
-
-        if now > self.expires_at:
+        try:
+            success = database.submit_roulette_claim(
+                self.history_id,
+                self.guild_id,
+                self.user_id,
+                value,
+                now_utc().isoformat()
+            )
+        except Exception:
+            logger.exception("Claim submission failed.")
             await interaction.response.send_message(
-                "申請期限が過ぎています。",
+                "申請処理に失敗しました。管理者に連絡してください。",
                 ephemeral=True
             )
             return
-
-        if interaction.guild is None:
-            await interaction.response.send_message(
-                "サーバー内で申請してください。",
-                ephemeral=True
-            )
-            return
-
-        success = database.submit_roulette_claim(
-            history_id=self.history_id,
-            guild_id=interaction.guild.id,
-            user_id=interaction.user.id,
-            roblox_user_id=roblox_id,
-            now=now.isoformat()
-        )
 
         if not success:
             await interaction.response.send_message(
-                "この景品は申請済み、または期限切れです。",
+                "申請できません。この当選は期限切れ、または申請済みです。",
                 ephemeral=True
             )
             return
 
         await interaction.response.send_message(
-            "🎉 景品の申請が完了しました！\n"
-            f"景品：**{self.prize}**\n"
-            "管理者が確認します。",
+            "✅ Roblox User IDの申請が完了しました！",
             ephemeral=True
         )
 
-        # 管理者ログ
-        log_channel_id = getattr(
-            config,
-            "ROULETTE_LOG_CHANNEL_ID",
-            None
-        )
-
-        if log_channel_id:
-
-            channel = interaction.client.get_channel(
-                log_channel_id
+        if interaction.guild:
+            embed = discord.Embed(
+                title="📨 ルーレット当選申請",
+                color=0x3498DB,
+                timestamp=now_utc()
             )
 
-            if channel is None:
-                try:
-                    channel = await interaction.client.fetch_channel(
-                        log_channel_id
-                    )
-                except discord.HTTPException:
-                    channel = None
+            embed.add_field(
+                name="Discordユーザー",
+                value=f"{interaction.user.mention}\n`{interaction.user.id}`",
+                inline=False
+            )
 
-            if channel:
+            embed.add_field(
+                name="景品",
+                value=self.prize,
+                inline=True
+            )
 
-                embed = discord.Embed(
-                    title="🎰 ルーレット当選申請",
-                    color=discord.Color.gold()
-                )
+            embed.add_field(
+                name="Roblox User ID",
+                value=f"`{value}`",
+                inline=True
+            )
 
-                embed.add_field(
-                    name="Discordユーザー",
-                    value=interaction.user.mention,
-                    inline=False
-                )
+            await send_admin_log(
+                interaction.guild,
+                embed
+            )
 
-                embed.add_field(
-                    name="景品",
-                    value=self.prize,
-                    inline=True
-                )
-
-                embed.add_field(
-                    name="Roblox User ID",
-                    value=roblox_id,
-                    inline=True
-                )
-
-                embed.add_field(
-                    name="申請日時",
-                    value=format_date(now),
-                    inline=False
-                )
-
-                await channel.send(embed=embed)
-
-        logging.info(
-            "Roulette claim submitted: user=%s prize=%s",
-            interaction.user.id,
-            self.prize
-        )
-
-
-# =====================================
-# Claim Button
-# =====================================
 
 class RouletteClaimView(discord.ui.View):
 
-    def __init__(self):
+    def __init__(self, history_id: int, prize: str):
         super().__init__(timeout=None)
 
+        self.history_id = history_id
+        self.prize = prize
+
     @discord.ui.button(
-        label="当選景品を申請する",
-        emoji="🎁",
+        label="Roblox IDを申請する",
         style=discord.ButtonStyle.success,
         custom_id="obungbot:roulette_claim"
     )
@@ -215,110 +222,43 @@ class RouletteClaimView(discord.ui.View):
 
         if not pending:
             await interaction.response.send_message(
-                "申請可能な当選景品がありません。",
+                "申請できる当選がありません。",
                 ephemeral=True
             )
             return
 
-        # 最新の未申請当選を取得
-        history = pending[0]
+        history_id = pending["id"]
+        prize = pending["prize"]
 
-        expires_at = datetime.fromisoformat(
-            history["expires_at"]
+        expires_at = to_timestamp(
+            pending["expires_at"]
         )
 
-        if expires_at <= utc_now():
+        if now_utc() > expires_at:
             await interaction.response.send_message(
-                "この当選景品は申請期限切れです。",
+                "申請期限が終了しています。",
                 ephemeral=True
             )
             return
 
         await interaction.response.send_modal(
             RobloxClaimModal(
-                history_id=history["id"],
-                prize=history["prize"],
-                expires_at=expires_at
+                interaction.guild.id,
+                interaction.user.id,
+                history_id,
+                prize
             )
         )
 
 
-# =====================================
-# Roulette Cog
-# =====================================
-
 class Roulette(commands.Cog):
 
-    def __init__(self, bot):
+    def __init__(self, bot: commands.Bot):
         self.bot = bot
-
-    async def cog_load(self):
-
-        # 再起動後も申請ボタンを有効化
-        self.bot.add_view(RouletteClaimView())
-
-        logging.info("Roulette system loaded.")
-
-    # =================================
-    # Admin Log
-    # =================================
-
-    async def send_win_log(
-        self,
-        guild,
-        member,
-        prize,
-        expires_at
-    ):
-
-        log_channel_id = getattr(
-            config,
-            "ROULETTE_LOG_CHANNEL_ID",
-            None
-        )
-
-        if not log_channel_id:
-            return
-
-        channel = guild.get_channel(log_channel_id)
-
-        if channel is None:
-            try:
-                channel = await self.bot.fetch_channel(
-                    log_channel_id
-                )
-            except discord.HTTPException:
-                return
-
-        embed = discord.Embed(
-            title="🎰 ルーレット当選！",
-            description=(
-                f"{member.mention} さんが当選しました！"
-            ),
-            color=discord.Color.gold()
-        )
-
-        embed.add_field(
-            name="景品",
-            value=prize,
-            inline=False
-        )
-
-        embed.add_field(
-            name="申請期限",
-            value=format_date(expires_at),
-            inline=False
-        )
-
-        await channel.send(embed=embed)
-
-    # =================================
-    # /roulette
-    # =================================
 
     @app_commands.command(
         name="roulette",
-        description="500ポイントを使ってルーレットを回します"
+        description="500ポイントでルーレットを回します"
     )
     async def roulette(
         self,
@@ -332,135 +272,127 @@ class Roulette(commands.Cog):
             )
             return
 
-        await interaction.response.defer(
-            ephemeral=True
-        )
+        await interaction.response.defer(ephemeral=True)
 
-        guild_id = interaction.guild.id
-        user_id = interaction.user.id
+        prize = choose_prize()
 
-        # 抽選
-        prize = draw_prize()
+        created = now_utc()
+        expires = created + timedelta(days=CLAIM_DAYS)
 
-        now = utc_now()
-        expires_at = now + timedelta(days=3)
-
-        # ポイント消費と履歴登録
-        result = database.execute_roulette(
-            guild_id=guild_id,
-            user_id=user_id,
-            cost=ROULETTE_COST,
-            prize=prize,
-            created_at=now.isoformat(),
-            expires_at=expires_at.isoformat()
-        )
-
-        if not result["success"]:
-
+        try:
+            result = database.execute_roulette(
+                interaction.guild.id,
+                interaction.user.id,
+                ROULETTE_COST,
+                prize,
+                created.isoformat(),
+                expires.isoformat()
+            )
+        except Exception:
+            logger.exception("Roulette execution failed.")
             await interaction.followup.send(
-                "❌ ポイントが不足しています。\n"
-                f"必要ポイント：**{ROULETTE_COST} pt**\n"
-                f"現在のポイント：**{result['balance']} pt**",
+                "ルーレット処理に失敗しました。ポイントは管理者に確認してください。",
                 ephemeral=True
             )
             return
 
-        balance = result["balance"]
+        # execute_roulette が False を返した場合はポイント不足
+        if result is False:
+            await interaction.followup.send(
+                f"ポイントが不足しています！\n"
+                f"必要：**{ROULETTE_COST}pt**",
+                ephemeral=True
+            )
+            return
 
-        # はずれ
         if prize == "はずれ":
-
             embed = discord.Embed(
-                title="🎰 ルーレット結果",
+                title="🎰 ObungBot｜ルーレット",
                 description=(
-                    "残念！今回ははずれです。\n\n"
-                    "**また挑戦してください！**"
+                    "残念！今回ははずれでした。\n\n"
+                    f"消費ポイント：**{ROULETTE_COST}pt**"
                 ),
-                color=discord.Color.dark_grey()
-            )
-
-            embed.add_field(
-                name="消費ポイント",
-                value=f"{ROULETTE_COST} pt",
-                inline=True
-            )
-
-            embed.add_field(
-                name="残りポイント",
-                value=f"{balance} pt",
-                inline=True
+                color=0x95A5A6
             )
 
             await interaction.followup.send(
                 embed=embed,
                 ephemeral=True
             )
-
             return
 
-        # 当選
+        history_id = (
+            result.get("id")
+            if isinstance(result, dict)
+            else None
+        )
+
         embed = discord.Embed(
             title="🎉 ルーレット当選！",
             description=(
                 f"おめでとうございます！\n\n"
-                f"# 🎁 {prize}"
+                f"景品：**{prize}**\n"
+                f"消費ポイント：**{ROULETTE_COST}pt**\n\n"
+                f"申請期限：**{CLAIM_DAYS}日以内**\n"
+                "下のボタンからRoblox User IDを申請してください。"
             ),
-            color=discord.Color.gold()
+            color=0xF1C40F
         )
 
-        embed.add_field(
-            name="消費ポイント",
-            value=f"{ROULETTE_COST} pt",
-            inline=True
-        )
+        if history_id is None:
+            pending = database.get_pending_roulette(
+                interaction.guild.id,
+                interaction.user.id
+            )
 
-        embed.add_field(
-            name="残りポイント",
-            value=f"{balance} pt",
-            inline=True
-        )
+            if pending:
+                history_id = pending["id"]
 
-        embed.add_field(
-            name="申請期限",
-            value=format_date(expires_at),
-            inline=False
-        )
-
-        embed.add_field(
-            name="申請方法",
-            value=(
-                "下のボタンを押してRoblox User IDを入力してください。\n"
-                "当選から3日間のみ申請できます。"
-            ),
-            inline=False
-        )
+        if history_id is None:
+            await interaction.followup.send(
+                "当選は記録されましたが、申請情報を取得できませんでした。管理者に連絡してください。",
+                ephemeral=True
+            )
+            return
 
         await interaction.followup.send(
             embed=embed,
-            view=RouletteClaimView(),
+            view=RouletteClaimView(
+                history_id,
+                prize
+            ),
             ephemeral=True
         )
 
-        # 管理者通知
-        try:
-            await self.send_win_log(
-                interaction.guild,
-                interaction.user,
-                prize,
-                expires_at
-            )
-        except discord.HTTPException:
-            logging.exception(
-                "Failed to send roulette win log."
-            )
+        log_embed = discord.Embed(
+            title="🎉 ルーレット当選",
+            description=(
+                f"{interaction.user.mention} さんが当選しました！"
+            ),
+            color=0xF1C40F,
+            timestamp=created
+        )
+
+        log_embed.add_field(
+            name="景品",
+            value=prize,
+            inline=True
+        )
+
+        log_embed.add_field(
+            name="申請期限",
+            value=discord.utils.format_dt(
+                expires,
+                style="F"
+            ),
+            inline=False
+        )
+
+        await send_admin_log(
+            interaction.guild,
+            log_embed
+        )
 
 
-# =====================================
-# Extension Setup
-# =====================================
-
-async def setup(bot):
-
+async def setup(bot: commands.Bot):
     await bot.add_cog(Roulette(bot))
-
-    logging.info("Roulette extension loaded.")
