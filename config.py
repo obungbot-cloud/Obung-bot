@@ -1,11 +1,12 @@
 
 import os
+import discord
 
 # =====================================
 # Discord Bot Token
 # =====================================
 
-# FadeHostのEnvironment Variablesから取得
+# FadeHost Environment Variablesから取得
 DISCORD_TOKEN = (
     os.getenv("DISCORD_TOKEN")
     or os.getenv("DISCORD_BOT_TOKEN")
@@ -52,14 +53,26 @@ DATABASE_NAME = "obungbot.db"
 # =====================================
 
 # 認証済みロールID
-# 必ず自分のサーバーのロールIDに変更
-VERIFIED_ROLE_ID = 123456789012345678
+VERIFIED_ROLE_ID = 1575143337185513475
 
-# 認証ボタン
+# =====================================
+# Verification Custom Emoji
+# =====================================
+
+# ObungBot専用Verify絵文字
+VERIFY_EMOJI = discord.PartialEmoji(
+    name="Verify",
+    id=1577327321604694046
+)
+
+# 認証ボタン設定
 VERIFICATION_BUTTON_LABEL = "認証する"
-VERIFICATION_BUTTON_EMOJI = "✅"
+VERIFICATION_BUTTON_EMOJI = VERIFY_EMOJI
 
-# 認証パネル
+# =====================================
+# Verification Panel
+# =====================================
+
 VERIFICATION_PANEL_TITLE = "🔐 サーバー認証"
 VERIFICATION_PANEL_COLOR = 0x2ECC71
 
@@ -76,4 +89,9 @@ if not DISCORD_TOKEN:
 if APPLICATION_ID <= 0:
     raise ValueError(
         "APPLICATION_ID is invalid."
+    )
+
+if VERIFIED_ROLE_ID <= 0:
+    raise ValueError(
+        "VERIFIED_ROLE_ID is invalid."
     )
