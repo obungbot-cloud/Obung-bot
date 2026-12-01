@@ -5,10 +5,11 @@ import discord
 from discord.ext import commands
 
 import config
+import database
 
 
 # =====================================
-# ログ設定
+# Logging
 # =====================================
 
 logging.basicConfig(
@@ -18,16 +19,17 @@ logging.basicConfig(
 
 
 # =====================================
-# ObungBot 本体
+# ObungBot
 # =====================================
 
 class ObungBot(commands.Bot):
 
     def __init__(self):
-        intents = discord.Intents.default()
 
+        intents = discord.Intents.default()
         intents.members = True
         intents.message_content = True
+        intents.voice_states = True
 
         super().__init__(
             command_prefix=config.DEFAULT_PREFIX,
@@ -36,12 +38,17 @@ class ObungBot(commands.Bot):
         )
 
     # =================================
-    # 起動時の処理
+    # Startup
     # =================================
 
     async def setup_hook(self):
 
-        # 読み込むCog一覧
+        # データベース初期化
+        database.initialize_database()
+
+        logging.info("Database initialized.")
+
+        # Cog一覧
         extensions = [
             "cogs.control_panel",
             "cogs.moderation",
@@ -49,8 +56,9 @@ class ObungBot(commands.Bot):
             "cogs.verification",
         ]
 
-        # Cogを読み込む
+        # Cog読み込み
         for extension in extensions:
+
             try:
                 await self.load_extension(extension)
 
@@ -70,6 +78,7 @@ class ObungBot(commands.Bot):
         if config.SYNC_COMMANDS:
 
             if config.GUILD_ID:
+
                 guild = discord.Object(
                     id=config.GUILD_ID
                 )
@@ -83,22 +92,23 @@ class ObungBot(commands.Bot):
                 )
 
                 logging.info(
-                    "Synced commands to test guild %s",
+                    "Synced commands to guild %s",
                     config.GUILD_ID
                 )
 
             else:
+
                 await self.tree.sync()
 
                 logging.info(
-                    "Synced global slash commands"
+                    "Synced global commands."
                 )
 
     # =================================
-    # Bot起動完了
+    # Ready
     # =================================
 
-    async def on_ready():
+    async def on_ready(self):
 
         logging.info(
             "Logged in as %s (ID: %s)",
@@ -110,15 +120,14 @@ class ObungBot(commands.Bot):
 
 
 # =====================================
-# 起動処理
+# Main
 # =====================================
 
 def main():
 
     if not config.DISCORD_TOKEN:
         raise RuntimeError(
-            "DISCORD_TOKEN is missing. "
-            "Add it in FadeHost Environment variables."
+            "DISCORD_TOKEN is missing."
         )
 
     bot = ObungBot()
