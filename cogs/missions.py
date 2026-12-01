@@ -1,12 +1,14 @@
 
 from __future__ import annotations
 
+import logging
 import discord
 from discord import app_commands
 from discord.ext import commands
 
 import database
 
+logger = logging.getLogger("ObungBot.Missions")
 
 MESSAGE_TARGET = 10
 VOICE_TARGET = 10
@@ -23,8 +25,13 @@ def progress_bar(current: int, target: int) -> str:
 
 
 class Missions(commands.Cog):
+
     def __init__(self, bot: commands.Bot):
         self.bot = bot
+
+    # =====================================
+    # ミッション画面作成
+    # =====================================
 
     async def create_mission_embed(
         self,
@@ -33,7 +40,10 @@ class Missions(commands.Cog):
     ) -> discord.Embed:
 
         points = database.get_points(guild_id, user_id)
-        progress = database.get_mission_progress(guild_id, user_id)
+        progress = database.get_mission_progress(
+            guild_id,
+            user_id
+        )
 
         message_count = progress["message_count"]
         voice_count = progress["voice_count"]
@@ -43,10 +53,10 @@ class Missions(commands.Cog):
         voice_done = voice_count >= VOICE_TARGET
 
         embed = discord.Embed(
-            title="📋 ObungBot｜ミッション",
+            title="📋 ObungBot｜個人ミッション",
             description=(
                 "ミッションを達成してポイントを獲得しよう！\n"
-                "すべて達成すると、次のミッションに更新されます。"
+                "進捗状況は自動で更新されます。"
             ),
             color=0x3498DB
         )
@@ -63,7 +73,7 @@ class Missions(commands.Cog):
         )
 
         embed.add_field(
-            name="🔊 ボイスチャンネル参加",
+            name="🔊 VC参加",
             value=(
                 f"{progress_bar(voice_count, VOICE_TARGET)}\n"
                 f"`{min(voice_count, VOICE_TARGET)}/{VOICE_TARGET}` 回\n"
@@ -88,15 +98,49 @@ class Missions(commands.Cog):
             inline=False
         )
 
-        embed.set_footer(text="ObungBot Mission System")
+        embed.set_footer(
+            text="ObungBot Personal Mission System"
+        )
 
         return embed
 
+    # =====================================
+    # 個人チャンネル更新
+    # =====================================
+
+    async def update_private_channels(
+        self,
+        guild: discord.Guild,
+        member: discord.Member
+    ):
+
+        private_cog = self.bot.get_cog("PrivateChannels")
+
+        if private_cog is None:
+            logger.warning("PrivateChannels cog is not loaded.")
+            return
+
+        try:
+            await private_cog.update_member(member)
+
+        except discord.HTTPException:
+            logger.exception(
+                "Private channel update failed: %s",
+                member.id
+            )
+
+    # =====================================
+    # /mission
+    # =====================================
+
     @app_commands.command(
         name="mission",
-        description="自分のミッションと進行状況を確認します"
+        description="自分のミッション進捗を確認します"
     )
-    async def mission(self, interaction: discord.Interaction):
+    async def mission(
+        self,
+        interaction: discord.Interaction
+    ):
 
         if interaction.guild is None:
             await interaction.response.send_message(
@@ -115,11 +159,18 @@ class Missions(commands.Cog):
             ephemeral=True
         )
 
+    # =====================================
+    # /point
+    # =====================================
+
     @app_commands.command(
         name="point",
-        description="自分の現在のポイントを確認します"
+        description="現在のポイントを確認します"
     )
-    async def point(self, interaction: discord.Interaction):
+    async def point(
+        self,
+        interaction: discord.Interaction
+    ):
 
         if interaction.guild is None:
             await interaction.response.send_message(
@@ -136,8 +187,7 @@ class Missions(commands.Cog):
         embed = discord.Embed(
             title="💰 ObungBot｜ポイント",
             description=(
-                f"{interaction.user.mention} さんの現在のポイントは\n"
-                f"**{points:,} pt** です！"
+                f"現在のポイント：**{points:,} pt**"
             ),
             color=0xF1C40F
         )
@@ -147,8 +197,15 @@ class Missions(commands.Cog):
             ephemeral=True
         )
 
+    # =====================================
+    # メッセージ進捗
+    # =====================================
+
     @commands.Cog.listener()
-    async def on_message(self, message: discord.Message):
+    async def on_message(
+        self,
+        message: discord.Message
+    ):
 
         if message.guild is None or message.author.bot:
             return
@@ -157,6 +214,20 @@ class Missions(commands.Cog):
             message.guild.id,
             message.author.id
         )
+
+        member = message.guild.get_member(
+            message.author.id
+        )
+
+        if member:
+            await self.update_private_channels(
+                message.guild,
+                member
+            )
+
+    # =====================================
+    # VC参加進捗
+    # =====================================
 
     @commands.Cog.listener()
     async def on_voice_state_update(
@@ -169,21 +240,32 @@ class Missions(commands.Cog):
         if member.bot:
             return
 
-        # VCに新しく参加したときだけカウント
         if before.channel is None and after.channel is not None:
+
             database.increment_voice_progress(
                 member.guild.id,
                 member.id
             )
 
+            await self.update_private_channels(
+                member.guild,
+                member
+            )
+
+    # =====================================
+    # 管理者によるミッション達成
+    # =====================================
+
     @app_commands.command(
         name="mission-admin-complete",
-        description="管理者がゲーム参加ミッションを達成済みにします"
+        description="ゲーム参加ミッションを達成済みにします"
     )
     @app_commands.describe(
-        member="ミッションを達成したメンバー"
+        member="達成したメンバー"
     )
-    @app_commands.checks.has_permissions(manage_guild=True)
+    @app_commands.checks.has_permissions(
+        manage_guild=True
+    )
     async def mission_admin_complete(
         self,
         interaction: discord.Interaction,
@@ -195,6 +277,11 @@ class Missions(commands.Cog):
             member.id
         )
 
+        await self.update_private_channels(
+            interaction.guild,
+            member
+        )
+
         points = database.get_points(
             interaction.guild.id,
             member.id
@@ -203,42 +290,17 @@ class Missions(commands.Cog):
         embed = discord.Embed(
             title="🎮 ミッション達成！",
             description=(
-                f"{member.mention} さんの\n"
-                "「管理者とゲームをプレイ」ミッションを"
-                "達成済みにしました！\n\n"
+                f"{member.mention} さんのミッションを"
+                "達成済みにしました。\n\n"
                 f"獲得ポイント：**{ADMIN_GAME_REWARD}pt**\n"
                 f"現在のポイント：**{points:,}pt**"
             ),
             color=0x2ECC71
         )
 
-        await interaction.response.send_message(embed=embed)
-
-    @mission_admin_complete.error
-    async def mission_admin_complete_error(
-        self,
-        interaction: discord.Interaction,
-        error: app_commands.AppCommandError
-    ):
-
-        if isinstance(
-            error,
-            app_commands.MissingPermissions
-        ):
-            message = "このコマンドはサーバー管理権限を持つ人だけが使えます。"
-        else:
-            message = "処理中にエラーが発生しました。"
-
-        if interaction.response.is_done():
-            await interaction.followup.send(
-                message,
-                ephemeral=True
-            )
-        else:
-            await interaction.response.send_message(
-                message,
-                ephemeral=True
-            )
+        await interaction.response.send_message(
+            embed=embed
+        )
 
 
 async def setup(bot: commands.Bot):
