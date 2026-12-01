@@ -5,8 +5,7 @@ import os
 # Discord Bot Token
 # =====================================
 
-# FadeHostの環境変数から取得
-# トークンを直接コードに書かないこと
+# FadeHostのEnvironment Variablesから取得
 DISCORD_TOKEN = (
     os.getenv("DISCORD_TOKEN")
     or os.getenv("DISCORD_BOT_TOKEN")
@@ -19,11 +18,13 @@ DISCORD_TOKEN = (
 # =====================================
 
 APPLICATION_ID = int(
-    os.getenv("APPLICATION_ID", "1574423615556944003")
+    os.getenv("APPLICATION_ID", "1576587426967847033")
 )
 
 # テストサーバーID（任意）
-GUILD_ID = int(os.getenv("GUILD_ID", "0")) or None
+GUILD_ID = int(
+    os.getenv("GUILD_ID", "0")
+) or None
 
 # =====================================
 # Bot Basic Settings
@@ -52,7 +53,7 @@ DATABASE_NAME = "obungbot.db"
 
 # 認証済みロールID
 # 必ず自分のサーバーのロールIDに変更
-VERIFIED_ROLE_ID = 1575143337185513475
+VERIFIED_ROLE_ID = 123456789012345678
 
 # 認証ボタン
 VERIFICATION_BUTTON_LABEL = "認証する"
@@ -67,7 +68,12 @@ VERIFICATION_PANEL_COLOR = 0x2ECC71
 # =====================================
 
 if not DISCORD_TOKEN:
+    raise RuntimeError(
+        "DISCORD_TOKEN is missing. "
+        "Add it in FadeHost Environment Variables."
+    )
+
+if APPLICATION_ID <= 0:
     raise ValueError(
-        "DISCORD_TOKEN が設定されていません。"
-        "FadeHostのEnvironment Variablesを確認してください。"
+        "APPLICATION_ID is invalid."
     )
