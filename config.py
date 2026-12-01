@@ -2,11 +2,32 @@
 import os
 import discord
 
+
 # =====================================
-# Discord Bot Token
+# 基本設定
 # =====================================
 
-# FadeHost Environment Variablesから取得
+BOT_NAME = "ObungBot"
+BOT_OWNER = "obungdao"
+BOT_VERSION = "0.1.0"
+
+DEFAULT_PREFIX = "!"
+
+APPLICATION_ID = int(
+    os.getenv("APPLICATION_ID", "1576587426967847033")
+)
+
+GUILD_ID = int(
+    os.getenv("GUILD_ID", "0")
+) or None
+
+SYNC_COMMANDS = True
+
+
+# =====================================
+# Discord Botトークン
+# =====================================
+
 DISCORD_TOKEN = (
     os.getenv("DISCORD_TOKEN")
     or os.getenv("DISCORD_BOT_TOKEN")
@@ -14,84 +35,84 @@ DISCORD_TOKEN = (
     or os.getenv("TOKEN")
 )
 
-# =====================================
-# Discord Application Settings
-# =====================================
-
-APPLICATION_ID = int(
-    os.getenv("APPLICATION_ID", "1576587426967847033")
-)
-
-# テストサーバーID（任意）
-GUILD_ID = int(
-    os.getenv("GUILD_ID", "0")
-) or None
 
 # =====================================
-# Bot Basic Settings
-# =====================================
-
-BOT_NAME = "ObungBot"
-BOT_OWNER = "obungdao"
-BOT_VERSION = "0.1.0"
-
-# =====================================
-# Command Settings
-# =====================================
-
-DEFAULT_PREFIX = "!"
-SYNC_COMMANDS = True
-
-# =====================================
-# Database Settings
+# データベース
 # =====================================
 
 DATABASE_NAME = "obungbot.db"
 
-# =====================================
-# Verification Settings
-# =====================================
-
-# 認証済みロールID
-VERIFIED_ROLE_ID = 1575143337185513475
 
 # =====================================
-# Verification Custom Emoji
+# 管理者設定
 # =====================================
 
-# ObungBot専用Verify絵文字
-VERIFY_EMOJI = discord.PartialEmoji(
-    name="Verify",
-    id=1577327321604694046
+ADMIN_ROLE_ID = int(
+    os.getenv("ADMIN_ROLE_ID", "0")
+) or None
+
+
+# =====================================
+# 認証設定
+# =====================================
+
+VERIFIED_ROLE_ID = int(
+    os.getenv("VERIFIED_ROLE_ID", "1575143337185513475")
 )
 
-# 認証ボタン設定
-VERIFICATION_BUTTON_LABEL = "認証する"
-VERIFICATION_BUTTON_EMOJI = VERIFY_EMOJI
+VERIFY_EMOJI_ID = int(
+    os.getenv("VERIFY_EMOJI_ID", "1577327321604694046")
+)
+
+VERIFY_EMOJI_NAME = "Verify"
+
+VERIFY_EMOJI = discord.PartialEmoji(
+    name=VERIFY_EMOJI_NAME,
+    id=VERIFY_EMOJI_ID
+)
+
+VERIFY_BUTTON_LABEL = "認証する"
+
 
 # =====================================
-# Verification Panel
+# ポイント設定
 # =====================================
 
-VERIFICATION_PANEL_TITLE = "🔐 サーバー認証"
-VERIFICATION_PANEL_COLOR = 0x2ECC71
+MESSAGE_MISSION_TARGET = 10
+MESSAGE_MISSION_REWARD = 5
+
+VOICE_MISSION_TARGET = 10
+VOICE_MISSION_REWARD = 5
+
+ADMIN_GAME_MISSION_REWARD = 10
+
 
 # =====================================
-# Startup Check
+# ルーレット設定
 # =====================================
 
-if not DISCORD_TOKEN:
-    raise RuntimeError(
-        "DISCORD_TOKEN is missing. "
-        "Add it in FadeHost Environment Variables."
-    )
+ROULETTE_COST = 500
 
-if APPLICATION_ID <= 0:
-    raise ValueError(
-        "APPLICATION_ID is invalid."
-    )
+ROULETTE_CLAIM_DAYS = 3
 
-if VERIFIED_ROLE_ID <= 0:
-    raise ValueError(
-        "VERIFIED_ROLE_ID is invalid."
-    )
+ROULETTE_LOG_CHANNEL_ID = int(
+    os.getenv("ROULETTE_LOG_CHANNEL_ID", "0")
+) or None
+
+
+# =====================================
+# 個人チャンネル設定
+# =====================================
+
+PRIVATE_CATEGORY_NAME = "個人ポイント"
+
+PRIVATE_CHANNEL_SUFFIX = "private"
+
+ADMIN_CHANNEL_SUFFIX = "admin"
+
+
+# =====================================
+# 起動ログ
+# =====================================
+
+print(f"{BOT_NAME} v{BOT_VERSION} config loaded.")
