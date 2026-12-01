@@ -48,7 +48,7 @@ DATABASE_NAME = "obungbot.db"
 # =====================================
 
 ADMIN_ROLE_ID = int(
-    os.getenv("ADMIN_ROLE_ID", "0")
+    os.getenv("1575143337210417277", "0")
 ) or None
 
 
@@ -96,7 +96,7 @@ ROULETTE_COST = 500
 ROULETTE_CLAIM_DAYS = 3
 
 ROULETTE_LOG_CHANNEL_ID = int(
-    os.getenv("ROULETTE_LOG_CHANNEL_ID", "0")
+    os.getenv("1577340826919641208", "0")
 ) or None
 
 
