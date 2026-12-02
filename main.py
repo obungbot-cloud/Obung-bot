@@ -59,48 +59,83 @@ class ObungBot(commands.Bot):
             application_id=config.APPLICATION_ID
         )
 
-    # ---------------------------------
+        self.loaded_extensions = []
+        self.failed_extensions = []
+
+    # =================================
     # 起動時の処理
-    # ---------------------------------
+    # =================================
 
     async def setup_hook(self):
 
+        logger.info("================================")
         logger.info("ObungBot setup started.")
+        logger.info("================================")
 
         # データベース初期化
-        database.initialize_database()
+        try:
+            database.initialize_database()
+            logger.info("Database initialized.")
+
+        except Exception:
+            logger.exception("Database initialization failed.")
+            raise
 
         # Cog読み込み
         for extension in EXTENSIONS:
 
             try:
                 await self.load_extension(extension)
-                logger.info("Loaded: %s", extension)
+
+                self.loaded_extensions.append(extension)
+
+                logger.info(
+                    "Loaded extension: %s",
+                    extension
+                )
 
             except Exception:
+                self.failed_extensions.append(extension)
+
                 logger.exception(
                     "Extension loading failed: %s",
                     extension
                 )
 
+        # 読み込み結果
+        logger.info(
+            "Loaded extensions: %s/%s",
+            len(self.loaded_extensions),
+            len(EXTENSIONS)
+        )
+
+        if self.failed_extensions:
+            logger.error(
+                "Failed extensions: %s",
+                ", ".join(self.failed_extensions)
+            )
+
         # スラッシュコマンド同期
         if config.SYNC_COMMANDS:
 
             try:
+
                 if config.GUILD_ID:
 
                     guild = discord.Object(
                         id=config.GUILD_ID
                     )
 
-                    self.tree.copy_global_to(guild=guild)
+                    self.tree.copy_global_to(
+                        guild=guild
+                    )
 
                     synced = await self.tree.sync(
                         guild=guild
                     )
 
                     logger.info(
-                        "Guild commands synced: %s",
+                        "Guild slash commands synced: %s",
                         len(synced)
                     )
 
@@ -109,9 +144,19 @@ class ObungBot(commands.Bot):
                     synced = await self.tree.sync()
 
                     logger.info(
-                        "Global commands synced: %s",
+                        "Global slash commands synced: %s",
                         len(synced)
                     )
+
+                command_names = [
+                    command.name
+                    for command in self.tree.get_commands()
+                ]
+
+                logger.info(
+                    "Registered slash commands: %s",
+                    ", ".join(command_names)
+                )
 
             except Exception:
                 logger.exception(
@@ -120,20 +165,28 @@ class ObungBot(commands.Bot):
 
         logger.info("ObungBot setup completed.")
 
-    # ---------------------------------
+    # =================================
     # 起動完了
-    # ---------------------------------
+    # =================================
 
     async def on_ready(self):
 
+        logger.info("================================")
+        logger.info("ObungBot is online!")
+        logger.info("================================")
+
         logger.info(
-            "Logged in as %s (%s)",
-            self.user,
+            "Logged in as: %s",
+            self.user
+        )
+
+        logger.info(
+            "Bot ID: %s",
             self.user.id if self.user else "unknown"
         )
 
         logger.info(
-            "Connected to %s guilds.",
+            "Connected guilds: %s",
             len(self.guilds)
         )
 
@@ -144,9 +197,9 @@ class ObungBot(commands.Bot):
             status=discord.Status.online
         )
 
-    # ---------------------------------
+    # =================================
     # メッセージコマンドのエラー
-    # ---------------------------------
+    # =================================
 
     async def on_command_error(
         self,
@@ -154,22 +207,28 @@ class ObungBot(commands.Bot):
         error: commands.CommandError
     ):
 
-        if isinstance(error, commands.CommandNotFound):
+        if isinstance(
+            error,
+            commands.CommandNotFound
+        ):
             return
 
         logger.error(
-            "Prefix command error: %s",
-            error,
-            exc_info=error
+            "Prefix command error:",
+            exc_info=(
+                type(error),
+                error,
+                error.__traceback__
+            )
         )
 
         await ctx.send(
             "コマンドの実行中にエラーが発生しました。"
         )
 
-    # ---------------------------------
+    # =================================
     # スラッシュコマンドのエラー
-    # ---------------------------------
+    # =================================
 
     async def on_app_command_error(
         self,
@@ -178,9 +237,12 @@ class ObungBot(commands.Bot):
     ):
 
         logger.error(
-            "Application command error: %s",
-            error,
-            exc_info=error
+            "Application command error:",
+            exc_info=(
+                type(error),
+                error,
+                error.__traceback__
+            )
         )
 
         message = (
@@ -191,6 +253,7 @@ class ObungBot(commands.Bot):
             error,
             app_commands.MissingPermissions
         ):
+
             message = (
                 "このコマンドを使用する権限がありません。"
             )
@@ -199,6 +262,7 @@ class ObungBot(commands.Bot):
             error,
             app_commands.CommandOnCooldown
         ):
+
             message = (
                 "少し時間をおいてから再度実行してください。"
             )
@@ -220,6 +284,7 @@ class ObungBot(commands.Bot):
                 )
 
         except discord.HTTPException:
+
             logger.exception(
                 "Failed to send application command error."
             )
@@ -235,11 +300,16 @@ bot = ObungBot()
 def main():
 
     if not config.DISCORD_TOKEN:
+
         raise RuntimeError(
             "DISCORD_TOKEN が設定されていません。"
         )
 
-    bot.run(config.DISCORD_TOKEN)
+    logger.info("Starting ObungBot...")
+
+    bot.run(
+        config.DISCORD_TOKEN
+    )
 
 
 if __name__ == "__main__":
