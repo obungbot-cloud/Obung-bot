@@ -8,7 +8,7 @@ EXTENSIONS=[
  "cogs.admin_panel","cogs.control_panel","cogs.moderation","cogs.points",
  "cogs.missions","cogs.roulette","cogs.verification","cogs.private_channels",
  "cogs.automod","cogs.logging_system","cogs.welcome","cogs.reaction_roles",
- "cogs.autoroles","cogs.custom_commands",
+ "cogs.autorole","cogs.custom_commands",
 ]
 class ObungBot(commands.Bot):
     def __init__(self):
