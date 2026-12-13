@@ -1,8 +1,12 @@
 
+import logging
+
 import discord
 from discord.ext import commands
+
 import config
 
+logger = logging.getLogger(__name__)
 
 # =====================================
 # ObungBot Verification Settings
@@ -14,13 +18,16 @@ VERIFY_EMOJI_ID = 1577327321604694046
 VERIFY_BUTTON_LABEL = "認証する"
 VERIFY_CUSTOM_ID = "obungbot:verify"
 
+VERIFIED_MESSAGE = "認証が完了しました！"
+ALREADY_VERIFIED_MESSAGE = "認証済みです！"
+
 
 def verify_emoji():
     return f"<:Verify:{VERIFY_EMOJI_ID}>"
 
 
 # =====================================
-# Verification Button
+# Verification View
 # =====================================
 
 class VerifyView(discord.ui.View):
@@ -43,24 +50,20 @@ class VerifyView(discord.ui.View):
         button: discord.ui.Button
     ):
 
-        # Discordへの応答を予約
         await interaction.response.defer(ephemeral=True)
 
-        # サーバー確認
         if interaction.guild is None:
             return await interaction.followup.send(
                 "サーバー内で使用してください。",
                 ephemeral=True
             )
 
-        # メンバー確認
         if not isinstance(interaction.user, discord.Member):
             return await interaction.followup.send(
                 "メンバー情報を取得できませんでした。",
                 ephemeral=True
             )
 
-        # 認証ロールID取得
         role_id = getattr(config, "VERIFIED_ROLE_ID", 0)
 
         if not role_id:
@@ -69,7 +72,7 @@ class VerifyView(discord.ui.View):
                 ephemeral=True
             )
 
-        role = interaction.guild.get_role(role_id)
+        role = interaction.guild.get_role(int(role_id))
 
         if role is None:
             return await interaction.followup.send(
@@ -79,36 +82,38 @@ class VerifyView(discord.ui.View):
 
         member = interaction.user
 
-        # すでに認証済みの場合
         if role in member.roles:
             return await interaction.followup.send(
-                f"{verify_emoji()} 認証済みです！",
+                f"{verify_emoji()} {ALREADY_VERIFIED_MESSAGE}",
                 ephemeral=True
             )
 
-        # 認証ロール付与
-        try:
+        if role >= interaction.guild.me.top_role:
+            return await interaction.followup.send(
+                "Botのロールを認証ロールより上に移動してください。",
+                ephemeral=True
+            )
 
+        try:
             await member.add_roles(
                 role,
                 reason="ObungBot Verification"
             )
 
             await interaction.followup.send(
-                f"{verify_emoji()} 認証が完了しました！\n"
+                f"{verify_emoji()} {VERIFIED_MESSAGE}\n"
                 "サーバーをお楽しみください。",
                 ephemeral=True
             )
 
         except discord.Forbidden:
-
             await interaction.followup.send(
-                "Botにロールを付与する権限がありません。\n"
-                "Botのロール位置を確認してください。",
+                "Botにロールを付与する権限がありません。",
                 ephemeral=True
             )
 
         except discord.HTTPException:
+            logger.exception("Verification role assignment failed")
 
             await interaction.followup.send(
                 "認証に失敗しました。時間をおいて再度お試しください。",
@@ -130,6 +135,7 @@ class Verification(commands.Cog):
         description="サーバー認証パネルを設置します"
     )
     @commands.has_permissions(administrator=True)
+    @commands.guild_only()
     async def verify_panel(self, ctx):
 
         embed = discord.Embed(
