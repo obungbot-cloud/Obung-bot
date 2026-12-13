@@ -26,7 +26,7 @@ VERIFIED_ROLE_ID = int(os.getenv("VERIFIED_ROLE_ID", "0") or 0)
 AUTOROLE_ID = int(os.getenv("AUTOROLE_ID", "0") or 0)
 
 # =====================================
-# Member Logs Settings
+# Member / Moderation Logs
 # =====================================
 
 MEMBER_LOG_CHANNEL_ID = int(
