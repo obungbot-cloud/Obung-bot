@@ -1,4 +1,5 @@
 
+import asyncio
 import logging
 import discord
 from discord.ext import commands
@@ -15,13 +16,6 @@ logger = logging.getLogger(__name__)
 JOIN_COLOR = 0x35C98A
 LEAVE_COLOR = 0xED5555
 
-LOG_CHANNEL_ID = getattr(
-    config,
-    "MEMBER_LOG_CHANNEL_ID",
-    0
-)
-
-
 class MemberLogs(commands.Cog):
 
     def __init__(self, bot):
@@ -32,46 +26,56 @@ class MemberLogs(commands.Cog):
     # =================================
 
     def get_log_channel(self, guild):
-
-        channel_id = getattr(
-            config,
-            "MEMBER_LOG_CHANNEL_ID",
-            0
-        )
+        channel_id = getattr(config, "MEMBER_LOG_CHANNEL_ID", 0)
 
         if not channel_id:
             logger.error("MEMBER_LOG_CHANNEL_ID is not configured.")
             return None
 
-        channel = guild.get_channel(int(channel_id))
-
-        if channel is None:
-            logger.error("Member log channel not found: %s", channel_id)
-            return None
-
-        return channel
+        return guild.get_channel(int(channel_id))
 
     # =================================
     # Account Created Date
     # =================================
 
     def account_created(self, member):
-
-        return discord.utils.format_dt(
-            member.created_at,
-            style="F"
-        )
+        return discord.utils.format_dt(member.created_at, style="F")
 
     # =================================
-    # Event Date
+    # Check Kick / BAN
     # =================================
 
-    def event_date(self):
+    async def is_kicked_or_banned(self, member):
 
-        return discord.utils.format_dt(
-            datetime.now(timezone.utc),
-            style="F"
-        )
+        # 監査ログの反映を少し待つ
+        await asyncio.sleep(1)
+
+        try:
+            for action in (
+                discord.AuditLogAction.kick,
+                discord.AuditLogAction.ban
+            ):
+                async for entry in member.guild.audit_logs(
+                    limit=10,
+                    action=action
+                ):
+                    if (
+                        entry.target
+                        and entry.target.id == member.id
+                        and (
+                            discord.utils.utcnow()
+                            - entry.created_at
+                        ).total_seconds() < 15
+                    ):
+                        return True
+
+        except discord.Forbidden:
+            logger.warning("View Audit Log permission is missing.")
+
+        except discord.HTTPException:
+            logger.exception("Failed to check audit logs.")
+
+        return False
 
     # =================================
     # Member Join
@@ -109,22 +113,17 @@ class MemberLogs(commands.Cog):
             inline=False
         )
 
-        embed.set_thumbnail(
-            url=member.display_avatar.url
-        )
-
-        embed.set_footer(
-            text="ObungBot Member Logs"
-        )
+        embed.set_thumbnail(url=member.display_avatar.url)
+        embed.set_footer(text="ObungBot Member Logs")
 
         try:
             await channel.send(embed=embed)
 
         except discord.Forbidden:
-            logger.error("Cannot send join log. Check channel permissions.")
+            logger.error("Cannot send join log.")
 
         except discord.HTTPException:
-            logger.exception("Failed to send member join log.")
+            logger.exception("Failed to send join log.")
 
     # =================================
     # Member Leave
@@ -132,6 +131,10 @@ class MemberLogs(commands.Cog):
 
     @commands.Cog.listener()
     async def on_member_remove(self, member):
+
+        # BAN・キックの場合は専用ログに任せる
+        if await self.is_kicked_or_banned(member):
+            return
 
         channel = self.get_log_channel(member.guild)
 
@@ -146,8 +149,7 @@ class MemberLogs(commands.Cog):
 
         embed.add_field(
             name="ユーザー",
-            value=f"{discord.utils.escape_markdown(member.name)} "
-                  f"({member.mention})",
+            value=discord.utils.escape_markdown(member.name),
             inline=False
         )
 
@@ -163,7 +165,7 @@ class MemberLogs(commands.Cog):
             inline=False
         )
 
-        # 退出時点で取得できるロール
+        # 退出前の所持ロール
         roles = [
             role for role in member.roles
             if role != member.guild.default_role
@@ -184,27 +186,22 @@ class MemberLogs(commands.Cog):
             role_text = "ロールなし"
 
         embed.add_field(
-            name="所有ロール",
+            name="退出前の所持ロール",
             value=role_text,
             inline=False
         )
 
-        embed.set_thumbnail(
-            url=member.display_avatar.url
-        )
-
-        embed.set_footer(
-            text="ObungBot Member Logs"
-        )
+        embed.set_thumbnail(url=member.display_avatar.url)
+        embed.set_footer(text="ObungBot Member Logs")
 
         try:
             await channel.send(embed=embed)
 
         except discord.Forbidden:
-            logger.error("Cannot send leave log. Check channel permissions.")
+            logger.error("Cannot send leave log.")
 
         except discord.HTTPException:
-            logger.exception("Failed to send member leave log.")
+            logger.exception("Failed to send leave log.")
 
 
 # =====================================
@@ -212,9 +209,5 @@ class MemberLogs(commands.Cog):
 # =====================================
 
 async def setup(bot):
-
-    await bot.add_cog(
-        MemberLogs(bot)
-    )
-
+    await bot.add_cog(MemberLogs(bot))
     logger.info("Member Logs system loaded.")
