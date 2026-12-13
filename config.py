@@ -26,11 +26,51 @@ VERIFIED_ROLE_ID = int(os.getenv("VERIFIED_ROLE_ID", "0") or 0)
 AUTOROLE_ID = int(os.getenv("AUTOROLE_ID", "0") or 0)
 
 # =====================================
-# Member / Moderation Logs
+# Member Logs Settings
 # =====================================
 
+# 管理用・入退室詳細ログ
 MEMBER_LOG_CHANNEL_ID = int(
     os.getenv("MEMBER_LOG_CHANNEL_ID", "0") or 0
+)
+
+# 公開用・入退室メッセージ
+PUBLIC_MEMBER_LOG_CHANNEL_ID = int(
+    os.getenv("PUBLIC_MEMBER_LOG_CHANNEL_ID", "0") or 0
+)
+
+# =====================================
+# Separate Logs Settings
+# =====================================
+
+# ロールログ
+ROLE_LOG_CHANNEL_ID = int(
+    os.getenv("ROLE_LOG_CHANNEL_ID", "0") or 0
+)
+
+# コマンドログ
+COMMAND_LOG_CHANNEL_ID = int(
+    os.getenv("COMMAND_LOG_CHANNEL_ID", "0") or 0
+)
+
+# VCログ
+VOICE_LOG_CHANNEL_ID = int(
+    os.getenv("VOICE_LOG_CHANNEL_ID", "0") or 0
+)
+
+# BAN・BAN解除ログ
+BAN_LOG_CHANNEL_ID = int(
+    os.getenv("BAN_LOG_CHANNEL_ID", "0") or 0
+)
+
+# タイムアウト・解除ログ
+TIMEOUT_LOG_CHANNEL_ID = int(
+    os.getenv("TIMEOUT_LOG_CHANNEL_ID", "0") or 0
+)
+
+# キックログ
+KICK_LOG_CHANNEL_ID = int(
+    os.getenv("KICK_LOG_CHANNEL_ID", "0") or 0
 )
 
 # =====================================
