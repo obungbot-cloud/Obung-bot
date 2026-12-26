@@ -5,20 +5,22 @@ import discord
 from discord.ext import commands
 
 import config
+import database
 
 logger = logging.getLogger(__name__)
 
 LOG_CATEGORY_NAME = "ObungBot｜ログ"
 
-LOG_CHANNELS = [
-    "入退室ログ",
-    "ロールログ",
-    "コマンドログ",
-    "VCログ",
-    "バンログ",
-    "タイムアウトログ",
-    "キックログ",
-]
+# チャンネル名とデータベース保存用の識別名
+LOG_CHANNELS = {
+    "member": "入退室ログ",
+    "role": "ロールログ",
+    "command": "コマンドログ",
+    "voice": "VCログ",
+    "ban": "バンログ",
+    "timeout": "タイムアウトログ",
+    "kick": "キックログ",
+}
 
 
 class LogChannels(commands.Cog):
@@ -26,6 +28,10 @@ class LogChannels(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
         self._ready_once = False
+
+    # =====================================
+    # Create Log Channels
+    # =====================================
 
     async def create_log_channels(self, guild):
 
@@ -42,16 +48,20 @@ class LogChannels(commands.Cog):
 
         if admin_role is None:
             logger.error(
-                "%s: 設定された管理者ロールが見つかりません。",
+                "%s: 管理者ロールが見つかりません。",
                 guild.name
             )
             return
 
-        # 権限設定
+        # =================================
+        # Permission Settings
+        # =================================
+
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(
                 view_channel=False
             ),
+
             admin_role: discord.PermissionOverwrite(
                 view_channel=True,
                 send_messages=True,
@@ -74,14 +84,18 @@ class LogChannels(commands.Cog):
             )
 
         try:
-            # カテゴリーを取得
+
+            # =================================
+            # Find or Create Category
+            # =================================
+
             category = discord.utils.get(
                 guild.categories,
                 name=LOG_CATEGORY_NAME
             )
 
-            # なければ作成
             if category is None:
+
                 category = await guild.create_category(
                     name=LOG_CATEGORY_NAME,
                     overwrites=overwrites,
@@ -94,13 +108,17 @@ class LogChannels(commands.Cog):
                 )
 
             else:
+
                 await category.edit(
                     overwrites=overwrites,
-                    reason="ObungBot ログ権限設定"
+                    reason="ObungBot ログカテゴリー権限設定"
                 )
 
-            # 7つのログチャンネルを作成
-            for channel_name in LOG_CHANNELS:
+            # =================================
+            # Create or Find 7 Channels
+            # =================================
+
+            for log_type, channel_name in LOG_CHANNELS.items():
 
                 channel = discord.utils.get(
                     category.text_channels,
@@ -108,7 +126,8 @@ class LogChannels(commands.Cog):
                 )
 
                 if channel is None:
-                    await guild.create_text_channel(
+
+                    channel = await guild.create_text_channel(
                         name=channel_name,
                         category=category,
                         reason="ObungBot ログチャンネル自動作成"
@@ -120,29 +139,55 @@ class LogChannels(commands.Cog):
                         channel_name
                     )
 
+                # チャンネルIDをサーバーごとに保存
+                await database.set_log_channel(
+                    guild.id,
+                    log_type,
+                    channel.id
+                )
+
+                logger.info(
+                    "%s: %s のIDを保存しました。",
+                    guild.name,
+                    channel_name
+                )
+
             logger.info(
-                "%s: ログチャンネルの確認が完了しました。",
+                "%s: ログチャンネルの確認・登録が完了しました。",
                 guild.name
             )
 
         except discord.Forbidden:
             logger.error(
-                "%s: チャンネル作成権限がありません。",
+                "%s: チャンネル作成・編集権限がありません。",
                 guild.name
             )
 
         except discord.HTTPException:
             logger.exception(
-                "%s: ログチャンネル作成に失敗しました。",
+                "%s: ログチャンネルの作成に失敗しました。",
                 guild.name
             )
 
-    # Botが新しいサーバーに参加したとき
+        except Exception:
+            logger.exception(
+                "%s: ログチャンネル処理中にエラーが発生しました。",
+                guild.name
+            )
+
+    # =====================================
+    # New Guild
+    # =====================================
+
     @commands.Cog.listener()
     async def on_guild_join(self, guild):
+
         await self.create_log_channels(guild)
 
-    # Bot起動時に既存サーバーも確認
+    # =====================================
+    # Bot Ready
+    # =====================================
+
     @commands.Cog.listener()
     async def on_ready(self):
 
@@ -155,6 +200,12 @@ class LogChannels(commands.Cog):
             await self.create_log_channels(guild)
 
 
+# =====================================
+# Setup
+# =====================================
+
 async def setup(bot):
+
     await bot.add_cog(LogChannels(bot))
+
     logger.info("Log Channels system loaded.")
