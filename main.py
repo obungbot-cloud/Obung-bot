@@ -35,6 +35,9 @@ EXTENSIONS = [
 
     # Member Logs
     "cogs.member_logs",
+
+    # Automatic Log Channels
+    "cogs.log_channels",
 ]
 
 
