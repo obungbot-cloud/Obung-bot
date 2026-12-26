@@ -7,7 +7,6 @@ from discord.ext import commands
 
 from utils.permissions import is_admin
 import database
-import config
 
 
 class Moderation(commands.Cog):
@@ -40,29 +39,42 @@ class Moderation(commands.Cog):
     # Log Sender
     # =====================================
 
-    async def send_log(self, guild, embed, channel_id):
+    async def send_log(self, guild, embed, log_type):
 
-        if not channel_id:
+        if guild is None:
             return
 
-        channel = guild.get_channel(int(channel_id))
-
-        if channel is None:
-            try:
-                channel = await guild.fetch_channel(int(channel_id))
-            except (discord.NotFound, discord.Forbidden):
-                return
-            except discord.HTTPException:
-                return
-
         try:
+            channel_id = await database.get_log_channel(
+                guild.id,
+                log_type
+            )
+
+            if not channel_id:
+                print(
+                    f"ObungBot: {log_type}ログチャンネルが未設定です。"
+                )
+                return
+
+            channel = guild.get_channel(int(channel_id))
+
+            if channel is None:
+                channel = await guild.fetch_channel(int(channel_id))
+
+            if not isinstance(channel, discord.TextChannel):
+                return
+
             await channel.send(embed=embed)
 
-        except discord.Forbidden:
-            print("ObungBot: ログチャンネルへの送信権限がありません。")
+        except (discord.NotFound, discord.Forbidden):
+            print(
+                f"ObungBot: {log_type}ログチャンネルにアクセスできません。"
+            )
 
         except discord.HTTPException:
-            print("ObungBot: ログの送信に失敗しました。")
+            print(
+                f"ObungBot: {log_type}ログの送信に失敗しました。"
+            )
 
     # =====================================
     # Embed Creator
@@ -149,7 +161,7 @@ class Moderation(commands.Cog):
         await self.send_log(
             interaction.guild,
             embed,
-            config.BAN_LOG_CHANNEL_ID
+            "ban"
         )
 
         await database.log_event(
@@ -222,7 +234,7 @@ class Moderation(commands.Cog):
         await self.send_log(
             interaction.guild,
             embed,
-            config.BAN_LOG_CHANNEL_ID
+            "ban"
         )
 
         await interaction.response.send_message(
@@ -270,7 +282,7 @@ class Moderation(commands.Cog):
         await self.send_log(
             interaction.guild,
             embed,
-            config.KICK_LOG_CHANNEL_ID
+            "kick"
         )
 
         await database.log_event(
@@ -329,7 +341,7 @@ class Moderation(commands.Cog):
         await self.send_log(
             interaction.guild,
             embed,
-            config.TIMEOUT_LOG_CHANNEL_ID
+            "timeout"
         )
 
         await database.log_event(
@@ -376,7 +388,7 @@ class Moderation(commands.Cog):
         await self.send_log(
             interaction.guild,
             embed,
-            config.TIMEOUT_LOG_CHANNEL_ID
+            "timeout"
         )
 
         await interaction.response.send_message(
