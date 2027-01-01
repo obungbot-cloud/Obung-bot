@@ -32,9 +32,9 @@ class LogChannels(commands.Cog):
         self.bot = bot
         self._ready_once = False
 
-    @app_commands.command(name="log", description="指定したロール専用の管理者チャット欄を作成します")
+    @app_commands.command(name="log", description="指定したロール専用のログチャンネル一式を作成します")
     @app_commands.guild_only()
-    @app_commands.describe(admin_role="管理者チャットを閲覧できるロール")
+    @app_commands.describe(admin_role="ログチャンネルを閲覧できる管理者ロール")
     async def log(self, interaction: discord.Interaction, admin_role: discord.Role):
         guild = interaction.guild
         await interaction.response.defer(ephemeral=True)
@@ -68,24 +68,28 @@ class LogChannels(commands.Cog):
                     overwrites=overwrites,
                     reason=f"/log 実行：{admin_role.name} 専用ログ"
                 )
-
-            channel = discord.utils.get(category.text_channels, name=ADMIN_CHAT_NAME)
-            if channel is None:
-                channel = await guild.create_text_channel(
-                    name=ADMIN_CHAT_NAME,
-                    category=category,
-                    overwrites=overwrites,
-                    reason=f"/log 実行：{admin_role.name} 専用チャット欄"
-                )
             else:
-                await channel.edit(
-                    category=category,
-                    overwrites=overwrites,
-                    reason=f"/log 実行：{admin_role.name} 専用チャット欄に更新"
-                )
+                await category.edit(overwrites=overwrites)
+
+            created = []
+            for log_type, channel_name in LOG_CHANNELS.items():
+                channel = discord.utils.get(category.text_channels, name=channel_name)
+                if channel is None:
+                    channel = await guild.create_text_channel(
+                        name=channel_name,
+                        category=category,
+                        overwrites=overwrites,
+                        reason=f"/log 実行：{admin_role.name} 専用ログチャンネル"
+                    )
+                    created.append(channel.mention)
+                else:
+                    await channel.edit(category=category, overwrites=overwrites)
+                await database.set_log_channel(guild.id, log_type, channel.id)
 
             await interaction.followup.send(
-                f"{admin_role.mention} 専用の管理者チャット欄を作成・更新しました：{channel.mention}",
+                "ログチャンネル一式を作成・更新しました。\n"
+                + "\n".join(f"• {name}" for name in LOG_CHANNELS.values())
+                + f"\n閲覧できるロール：{admin_role.mention}",
                 ephemeral=True
             )
 
@@ -95,7 +99,7 @@ class LogChannels(commands.Cog):
                 ephemeral=True
             )
         except discord.HTTPException:
-            logger.exception("管理者専用チャット欄の作成に失敗しました。")
+            logger.exception("ログチャンネル一式の作成に失敗しました。")
             await interaction.followup.send(
                 "チャンネルの作成に失敗しました。Consoleを確認してください。",
                 ephemeral=True
