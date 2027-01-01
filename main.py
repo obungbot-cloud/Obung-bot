@@ -83,32 +83,40 @@ class ObungBot(commands.Bot):
 
         # Slash Command Sync
         try:
+            # まずグローバル登録を更新
+            synced = await self.tree.sync()
+            logging.info(
+                "Global slash commands synced: %s commands",
+                len(synced)
+            )
 
-            if config.GUILD_ID:
-
-                guild = discord.Object(
-                    id=config.GUILD_ID
+            # 参加中サーバーにもギルドコマンドとして即時反映
+            # グローバル反映待ちで /log が表示されない問題を防ぐ
+            for guild in self.guilds:
+                guild_object = discord.Object(id=guild.id)
+                self.tree.copy_global_to(guild=guild_object)
+                guild_synced = await self.tree.sync(guild=guild_object)
+                logging.info(
+                    "Guild slash commands synced: %s (%s), %s commands",
+                    guild.name,
+                    guild.id,
+                    len(guild_synced)
                 )
 
-                self.tree.copy_global_to(
-                    guild=guild
+            # GUILD_ID が指定されていて、まだ参加 guild として列挙されない場合にも登録
+            if config.GUILD_ID and all(
+                guild.id != config.GUILD_ID for guild in self.guilds
+            ):
+                guild_object = discord.Object(id=config.GUILD_ID)
+                self.tree.copy_global_to(guild=guild_object)
+                guild_synced = await self.tree.sync(guild=guild_object)
+                logging.info(
+                    "Configured guild slash commands synced: %s commands",
+                    len(guild_synced)
                 )
-
-                await self.tree.sync(
-                    guild=guild
-                )
-
-            else:
-
-                await self.tree.sync()
-
-            logging.info("Slash commands synced.")
 
         except Exception:
-
-            logging.exception(
-                "Failed to sync slash commands."
-            )
+            logging.exception("Failed to sync slash commands.")
 
     # =================================
     # Ready
