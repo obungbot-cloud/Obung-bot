@@ -27,7 +27,6 @@ EXTENSIONS = [
     "cogs.welcome",
     "cogs.reaction_roles",
     "cogs.autorole",
-    "cogs.custom_commands",
 
     # Member Logs
     "cogs.member_logs",
