@@ -22,7 +22,6 @@ EXTENSIONS = [
     "cogs.control_panel",
     "cogs.moderation",
     "cogs.verification",
-    "cogs.private_channels",
     "cogs.automod",
     "cogs.logging_system",
     "cogs.welcome",
