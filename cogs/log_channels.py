@@ -32,42 +32,15 @@ class LogChannels(commands.Cog):
         self.bot = bot
         self._ready_once = False
 
-    @app_commands.command(name="log", description="管理者専用チャット欄を作成します")
+    @app_commands.command(name="log", description="指定したロール専用の管理者チャット欄を作成します")
     @app_commands.guild_only()
-    async def log(self, interaction: discord.Interaction):
-        if not isinstance(interaction.user, discord.Member) or not is_admin(interaction.user):
-            await interaction.response.send_message(
-                "このコマンドは管理者のみ使用できます。",
-                ephemeral=True
-            )
-            return
-
+    @app_commands.describe(admin_role="管理者チャットを閲覧できるロール")
+    async def log(self, interaction: discord.Interaction, admin_role: discord.Role):
         guild = interaction.guild
-        admin_role_id = getattr(config, "ADMIN_ROLE_ID", 0)
-        admin_role = guild.get_role(int(admin_role_id)) if admin_role_id else None
-
-        if admin_role is None:
-            await interaction.response.send_message(
-                "管理者ロールが見つかりません。FadeHostの ADMIN_ROLE_ID を確認してください。",
-                ephemeral=True
-            )
-            return
-
         await interaction.response.defer(ephemeral=True)
 
         try:
-            category = discord.utils.get(guild.categories, name=LOG_CATEGORY_NAME)
-            if category is None:
-                await self.create_log_channels(guild)
-                category = discord.utils.get(guild.categories, name=LOG_CATEGORY_NAME)
-
-            if category is None:
-                await interaction.followup.send(
-                    "ログカテゴリーを作成できませんでした。Botにチャンネル管理権限があるか確認してください。",
-                    ephemeral=True
-                )
-                return
-
+            bot_member = guild.get_member(self.bot.user.id)
             overwrites = {
                 guild.default_role: discord.PermissionOverwrite(view_channel=False),
                 admin_role: discord.PermissionOverwrite(
@@ -77,7 +50,9 @@ class LogChannels(commands.Cog):
                     embed_links=True,
                     attach_files=True
                 ),
-                guild.me: discord.PermissionOverwrite(
+            }
+            if bot_member:
+                overwrites[bot_member] = discord.PermissionOverwrite(
                     view_channel=True,
                     send_messages=True,
                     read_message_history=True,
@@ -85,7 +60,14 @@ class LogChannels(commands.Cog):
                     embed_links=True,
                     attach_files=True
                 )
-            }
+
+            category = discord.utils.get(guild.categories, name=LOG_CATEGORY_NAME)
+            if category is None:
+                category = await guild.create_category(
+                    name=LOG_CATEGORY_NAME,
+                    overwrites=overwrites,
+                    reason=f"/log 実行：{admin_role.name} 専用ログ"
+                )
 
             channel = discord.utils.get(category.text_channels, name=ADMIN_CHAT_NAME)
             if channel is None:
@@ -93,23 +75,23 @@ class LogChannels(commands.Cog):
                     name=ADMIN_CHAT_NAME,
                     category=category,
                     overwrites=overwrites,
-                    reason="管理者専用チャット欄の作成"
+                    reason=f"/log 実行：{admin_role.name} 専用チャット欄"
                 )
             else:
                 await channel.edit(
                     category=category,
                     overwrites=overwrites,
-                    reason="管理者専用チャット欄の権限を更新"
+                    reason=f"/log 実行：{admin_role.name} 専用チャット欄に更新"
                 )
 
             await interaction.followup.send(
-                f"管理者専用チャット欄を用意しました：{channel.mention}",
+                f"{admin_role.mention} 専用の管理者チャット欄を作成・更新しました：{channel.mention}",
                 ephemeral=True
             )
 
         except discord.Forbidden:
             await interaction.followup.send(
-                "Botにチャンネル管理権限がありません。",
+                "Botにチャンネル管理権限がありません。Botの権限を確認してください。",
                 ephemeral=True
             )
         except discord.HTTPException:
