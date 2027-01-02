@@ -22,6 +22,7 @@ EXTENSIONS = [
     "cogs.autorole",
     "cogs.member_logs",
     "cogs.log_channels",
+    "cogs.music",
 ]
 
 
