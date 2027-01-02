@@ -13,14 +13,12 @@ logging.basicConfig(
 )
 
 EXTENSIONS = [
-    "cogs.admin_panel",
     "cogs.control_panel",
     "cogs.moderation",
     "cogs.verification",
     "cogs.automod",
     "cogs.logging_system",
     "cogs.welcome",
-    "cogs.reaction_roles",
     "cogs.autorole",
     "cogs.member_logs",
     "cogs.log_channels",
