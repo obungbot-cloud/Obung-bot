@@ -13,6 +13,12 @@ BOT_OWNER = "obungdao"
 DEFAULT_PREFIX = "!"
 
 # =====================================
+# OpenAI Settings
+# =====================================
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-6.2-sol").strip()
+
+# =====================================
 # Discord Settings
 # =====================================
 
