@@ -14,6 +14,7 @@ logging.basicConfig(
 
 EXTENSIONS = [
     "cogs.control_panel",
+    "cogs.ai",
     "cogs.moderation",
     "cogs.verification",
     "cogs.automod",
